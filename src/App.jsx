@@ -3,12 +3,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BsChatLeft } from "react-icons/bs";
 import { BsRobot } from "react-icons/bs";
 import { FaCircle, FaWhatsapp } from "react-icons/fa6";
-import { MdCall, MdClose, MdOutlineCallEnd, MdOutlineKeyboardArrowRight } from "react-icons/md";
-import { SiGooglegemini } from "react-icons/si";
-import { IoChatbubbleEllipses, IoSendSharp } from "react-icons/io5";
-import { FaUser } from "react-icons/fa6";
-import ReactMarkdown from "react-markdown";
-import { motion } from "motion/react"
+import { MdCall, MdClose } from "react-icons/md";
+import { IoSendSharp } from "react-icons/io5";
+import BotMarkdown from "./components/BotMarkdown";
+import { motion } from "motion/react";
 import DynamicInfoTable from './components/DynamicInfoTable';
 import DynamicForm from './components/DynamicForm'
 import gemini from './assets/gemini.svg';
@@ -16,8 +14,6 @@ import { isBase64 } from './helper/isBase64';
 import { IoIosMail } from 'react-icons/io';
 import { LuMaximize2 } from "react-icons/lu";
 import { MdOutlineCloseFullscreen } from "react-icons/md";
-import { AiSpeakWave, VoiceWave } from './components/VoiceWave';
-import micSvg from './assets/mic.svg';
 import { v4 as uuidv4 } from 'uuid';
 import useLiveChat from './useLiveChat';
 
@@ -1009,25 +1005,23 @@ const App = () => {
 											<div className='system__chat'>
 												{
 													(chats.length - 1 === index && loading) ? (
-														<img src={gemini} className='h-12.5' />
+														<img src={`${process.env.VITE_API_URL}/assets/gemini-Ctf7GyZi.svg`} className='h-12.5' />
 													) : (
 														// <SiGooglegemini className='gemini__icon' size={20} />
 														null
 													)
 												}
-												<div style={systemChatContent}>
-													<ReactMarkdown>
-														{c.chat}
-													</ReactMarkdown>
+												<div style={systemChatContent} className="min-w-0">
+													<BotMarkdown>{c.chat}</BotMarkdown>
 												</div>
 											</div>
 										) : c.type === "notice" ? (
-										    <div className="support-notice" role="status">{c.chat}</div>
+											<div className="support-notice" role="status">{c.chat}</div>
 										) : c.type === "agent" ? (
-										    <div className="support-reply">
-										        <small>Support agent &middot; {new Date(c.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
-										        <div style={systemChatContent}>{c.chat}</div>
-										    </div>
+											<div className="support-reply">
+												<small>Support agent &middot; {new Date(c.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
+												<div style={systemChatContent}>{c.chat}</div>
+											</div>
 										) : c.type === "form" ? (
 											(() => {
 												if (c.payload) {

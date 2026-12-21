@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => ({
     copyPublicDir: false,
     lib: {
       entry: 'src/main.jsx',
-      name: 'QuantoBotWidget',
+      name: 'EchoBotWidget',
       formats: ['iife'],
       fileName: () => 'script.js',
       cssFileName: 'style',

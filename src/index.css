@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* The host still matches the embedding page's global rules, even with a closed shadow root. */
+:host {
+    all: initial !important;
+    display: contents !important;
+    font: 16px/1.5 system-ui, sans-serif !important;
+    color: #111827 !important;
+}
+
 .chat__main {
     width: 380px;
     height: 450px;
