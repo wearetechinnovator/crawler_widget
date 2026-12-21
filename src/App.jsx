@@ -1005,7 +1005,7 @@ const App = () => {
 											<div className='system__chat'>
 												{
 													(chats.length - 1 === index && loading) ? (
-														<img src={`${process.env.VITE_API_URL}/assets/gemini-Ctf7GyZi.svg`} className='h-12.5' />
+														<img src={`${import.meta.env.VITE_IMG_SRC}/assets/gemini-Ctf7GyZi.svg`} className='h-12.5' />
 													) : (
 														// <SiGooglegemini className='gemini__icon' size={20} />
 														null

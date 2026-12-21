@@ -35,6 +35,7 @@ export default function useLiveChat(chatId, setChats) {
         let disposed = false;
         let timer;
         let latestStatus;
+
         function update(next) {
             if (disposed) return;
             if (next === "resolve" || next === "cancelled") {
@@ -43,6 +44,7 @@ export default function useLiveChat(chatId, setChats) {
                 setStatus(next);
             }
         }
+        
         function subscribe() {
             latestStatus = null;
             socket.timeout(8000).emit("visitor:join_chat", (err, snapshot) => {
