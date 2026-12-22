@@ -282,32 +282,6 @@ const App = () => {
 	};
 
 
-	// SetFull Screen;
-	useEffect(() => {
-		if (fullScreen) {
-			setChatMainCls({
-				...chatMainCls,
-				width: "100%",
-				height: "100%",
-				top: "0",
-				left: "0",
-				right: "auto",
-				bottom: "auto",
-			})
-		} else {
-			setChatMainCls({
-				...chatMainCls,
-				width: "380px",
-				height: "450px",
-				right: "35px",
-				bottom: "80px",
-				top: "auto",
-				left: "auto"
-			})
-		}
-	}, [fullScreen]);
-
-
 	useEffect(() => {
 		if (chatBodyRef.current) {
 			chatBodyRef.current.scrollTop = chatBodyRef.current.scrollHeight;
@@ -800,6 +774,7 @@ const App = () => {
 	};
 
 	const handleMouseDown = (e) => {
+		if (e.target.closest('button, a')) return;
 		e.preventDefault();
 
 		const chatElement = e.currentTarget.parentElement;
@@ -852,13 +827,20 @@ const App = () => {
 			{
 				chatOpen && (
 					<motion.div className="support-chat"
+						data-fullscreen={fullScreen}
 						initial={animateData.initial}
 						animate={animateData.animate}
 						transition={animateData.transition}
 						style={{
 							...chatMainCls,
-							...(dragging && {
-								position: "fixed",
+							...(fullScreen ? {
+								width: "100%",
+								height: "100%",
+								left: 0,
+								top: 0,
+								right: "auto",
+								bottom: "auto"
+							} : dragging && {
 								left: position.x,
 								top: position.y,
 								right: "auto",
@@ -942,12 +924,10 @@ const App = () => {
 
 									<button
 										className='text-white cursor-pointer p-2'
-										onClick={() => setFullScreen(!fullScreen)}
+										aria-label={fullScreen ? 'Restore chat' : 'Maximize chat'}
+										onClick={() => setFullScreen(prev => !prev)}
 									>
-										{
-											fullScreen ? <LuMaximize2 /> :
-												<MdOutlineCloseFullscreen />
-										}
+										{fullScreen ? <MdOutlineCloseFullscreen /> : <LuMaximize2 />}
 									</button>
 
 								}
@@ -1075,9 +1055,8 @@ const App = () => {
 									<div className="chat__footer">
 										{live.pending && <button className="support-leave" disabled={live.leaving} onClick={live.leave}>Leave queue and return to bot</button>}
 										{live.error && <div role="alert" className="support-error">{live.error}</div>}
-										<div
-											style={{ backgroundColor: inputBg }}
-											className='w-full flex items-center justify-between border rounded-xl p-2 border-gray-200 focus-within:border-blue-500'>
+										<div style={{ backgroundColor: inputBg }}
+											className='chat__composer w-full flex items-center justify-between rounded-xl p-2'>
 											<input type="text"
 												disabled={live.waiting} maxLength={5000} aria-label="Message"
 												placeholder={live.waiting ? live.label : live.active ? 'Message the agent...' : settings?.place_holder_text || 'Ask a question...'}
