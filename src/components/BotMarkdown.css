@@ -1,3 +1,8 @@
+.system__chat pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 .bot-table-scroll {
     --table-line: color-mix(in srgb, currentColor 18%, transparent);
     max-width: 100%;
