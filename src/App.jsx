@@ -6,6 +6,7 @@ import { FaCircle, FaWhatsapp } from "react-icons/fa6";
 import { MdCall, MdClose } from "react-icons/md";
 import { IoSendSharp } from "react-icons/io5";
 import BotMarkdown from "./components/BotMarkdown";
+import ContantInfoBubble from "./components/ContantInfoBubble";
 import { motion } from "motion/react";
 import DynamicInfoTable from './components/DynamicInfoTable';
 import DynamicForm from './components/DynamicForm'
@@ -16,6 +17,7 @@ import { LuMaximize2 } from "react-icons/lu";
 import { MdOutlineCloseFullscreen } from "react-icons/md";
 import { v4 as uuidv4 } from 'uuid';
 import useLiveChat from './useLiveChat';
+import MasterSearch from './MasterSearch';
 
 
 
@@ -23,7 +25,7 @@ import useLiveChat from './useLiveChat';
 const App = () => {
 	const [chatOpen, setChatOpen] = useState(false);
 	const [loading, setLoading] = useState(false);
-	const apiKey = window.__CRAWLBOT_KEY__ || "66387231f944b0a1b7158baf074cd9293bd1a906";
+	const apiKey = window.__CRAWLBOT_KEY__;
 	const [chatId] = useState(() => {
 		const storageKey = 'chat_bot_id:' + apiKey;
 		const savedChatId = sessionStorage.getItem(storageKey);
@@ -292,9 +294,6 @@ const App = () => {
 		const allChats = JSON.stringify(chats);
 		window.sessionStorage.setItem(chatId, allChats);
 	}, [chats, chatId])
-
-
-
 
 
 	// Get Settings;
@@ -669,6 +668,7 @@ const App = () => {
 
 	}, [settings])
 
+
 	// First Time Speak inital message;
 	// Listening... Also
 	useEffect(() => {
@@ -683,7 +683,7 @@ const App = () => {
 
 
 
-	const typeMessage = async (message, voice) => {
+	const typeMessage = async (message, voice, contactInfo) => {
 		const typingId = Symbol();
 
 		stopTypingRef.current = false;
@@ -708,6 +708,11 @@ const App = () => {
 			await new Promise(resolve => setTimeout(resolve, 20));
 		}
 
+		if (contactInfo && !stopTypingRef.current) {
+			setChats(rows => rows.map(row => row.typingId === typingId
+				? { ...row, contactInfo } : row));
+		}
+
 		if (!recognitionRef.current && chatType === 'voice') {
 			startListning();
 		}
@@ -719,14 +724,18 @@ const App = () => {
 		if (!text || loading || live.waiting) return;
 		setLoading(true);
 		live.setError("");
-		setQuery("");
+		if (!q) setQuery("");
+
 		try {
 			if (live.active) {
 				await live.send(text);
 				return;
 			}
+
 			setChats(prev => [...prev, { type: "user", chat: text }]);
+
 			if (chatType === "voice") stopListening();
+
 			const response = await fetch(import.meta.env.VITE_API_URL + "/api/v1/web/query-bot", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
@@ -735,14 +744,19 @@ const App = () => {
 					history: JSON.stringify(chats)
 				})
 			});
+
 			const result = await response.json();
+
 			if (!response.ok) throw new Error(result.err || "Could not send your message.");
+
 			if (result.handoff) {
-				setChats(prev => [...prev, { type: "system", chat: result.data }]);
+				setChats(prev => [...prev, { type: "system", chat: result.data, contactInfo: result.contactInfo }]);
 				live.start(result.handoff);
 				return;
 			}
-			await typeMessage(result.data, result.speach);
+
+			await typeMessage(result.data, result.speach, result.contactInfo);
+
 			if (result.type === "form") {
 				setChats(prev => [...prev, { type: "form", chat: result.hook, payload: null }]);
 			}
@@ -755,6 +769,7 @@ const App = () => {
 			if (chatType === "voice") startListning();
 		}
 	};
+
 
 	const handleMouseDown = (e) => {
 		if (e.target.closest('button, a')) return;
@@ -807,6 +822,15 @@ const App = () => {
 
 	return (
 		<>
+			<MasterSearch
+				suggestions={suggestQ}
+				busy={loading}
+				liveActive={live.active}
+				onSearch={text => {
+					setChatOpen(true);
+					sendQuery(text);
+				}}
+			/>
 			{
 				chatOpen && (
 					<motion.div className="support-chat"
@@ -968,14 +992,16 @@ const App = () => {
 											<div className='system__chat'>
 												{
 													(chats.length - 1 === index && loading) ? (
-														<img src={`${import.meta.env.VITE_IMG_SRC}/assets/gemini-Ctf7GyZi.svg`} className='h-12.5' />
+														<img src={gemini} alt="" className='h-12.5' />
 													) : (
-														// <SiGooglegemini className='gemini__icon' size={20} />
 														null
 													)
 												}
-												<div style={systemChatContent} className="min-w-0">
-													<BotMarkdown>{c.chat}</BotMarkdown>
+												<div className={c.contactInfo ? "min-w-0" : "contents"}>
+													<div style={systemChatContent} className="min-w-0">
+														<BotMarkdown>{c.chat}</BotMarkdown>
+													</div>
+													{c.contactInfo && <ContantInfoBubble contact={c.contactInfo} />}
 												</div>
 											</div>
 										) : c.type === "notice" ? (

@@ -249,3 +249,11 @@
     .support-chat:not([data-fullscreen="true"]) { left: 8px !important; right: 8px !important; width: auto !important; max-height: calc(100dvh - 88px); }
     .support-chat input { font-size: 16px; }
 }
+
+.support-chat .support-log a[href^="tel:"],
+.support-chat .support-log a[href^="mailto:"] {
+  color: #2563eb;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
