@@ -823,10 +823,8 @@ const App = () => {
 	return (
 		<>
 			<MasterSearch
-				suggestions={suggestQ}
-				busy={loading}
-				liveActive={live.active}
-				onSearch={text => {
+				launcherStyle={chatIconPreviewCls}
+				onConversionClick={(text) => {
 					setChatOpen(true);
 					sendQuery(text);
 				}}

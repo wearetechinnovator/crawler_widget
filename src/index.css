@@ -58,6 +58,51 @@
     color: white;
 }
 
+.search-launcher {
+    background: radial-gradient(circle at 28% 10%, #9b8bff, transparent 52%),
+        linear-gradient(135deg, #4760f6, #6537ed 62%, #a43ce8);
+    box-shadow: inset 0 1px 2px #ffffff80, 0 4px 13px #5935e94d;
+}
+
+.search-launcher:hover {
+    box-shadow: inset 0 1px 2px #ffffff99, 0 5px 18px #5935e980;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .search-launcher {
+        transition: box-shadow 200ms ease;
+    }
+
+    .search-launcher::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        border: 1.5px solid #8465ff;
+        pointer-events: none;
+        animation: search-halo 3.6s ease-out infinite;
+    }
+
+    .search-launcher svg {
+        animation: search-glint 3.6s ease-in-out infinite;
+        transition: scale 200ms ease;
+    }
+
+    .search-launcher:hover svg { scale: 1.12; }
+    .search-launcher:active svg { scale: 0.94; }
+}
+
+@keyframes search-halo {
+    0% { opacity: 0; transform: scale(1); }
+    10% { opacity: 0.55; }
+    50%, 100% { opacity: 0; transform: scale(1.36); }
+}
+
+@keyframes search-glint {
+    0%, 32%, 100% { transform: none; }
+    14% { transform: translateY(-1px) rotate(-9deg) scale(1.08); filter: drop-shadow(0 0 3px #fff9); }
+}
+
 .active__icon {
     animation: domkamara infinite 1s linear;
 }

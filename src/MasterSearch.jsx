@@ -1,32 +1,38 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { LuArrowRight, LuArrowUpRight, LuSearch, LuSparkles, LuX } from "react-icons/lu";
+import { GoArrowUpRight } from "react-icons/go";
+import { HiOutlineArrowUturnLeft } from "react-icons/hi2";
+import { BsChatLeft, BsStars } from "react-icons/bs";
+import { VscSearchSparkle } from "react-icons/vsc";
+import { motion as Motion } from "motion/react";
 
-const examples = [
-    "What services do you offer?",
-    "How can I get started?",
-    "Where can I find pricing?",
-    "How can I contact support?",
-    "What are your opening hours?",
-    "How do I request a quote?",
-];
 
-export default function MasterSearch({ suggestions = [], busy, liveActive, onSearch }) {
+
+
+export default function MasterSearch({ launcherStyle, onConversionClick }) {
     const apiKey = window.__CRAWLBOT_KEY__;
     const [config, setConfig] = useState(null);
-    const [open, setOpen] = useState(true);
+    const [open, setOpen] = useState(false);
+    const dragBounds = useRef(null);
+    const dragged = useRef(false);
     const [query, setQuery] = useState("");
     const dialog = useRef(null);
     const input = useRef(null);
     const reduceMotion = useReducedMotion();
     const enabled = config?.is_master_search_enable;
+    const [searchResult, setSearchResult] = useState([]);
+    const [searchLoading, setSearchLoading] = useState(false);
+    const [searchResultSummery, setSearchResultSummery] = useState(null);
+
     const questions = useMemo(() => {
-        const saved = suggestions.map(text => typeof text === "string" ? text.trim() : "").filter(Boolean);
-        return saved.length ? [...new Set(saved)].slice(0, 6) : examples;
-    }, [suggestions]);
+        if (!Array.isArray(config?.suggest_questions)) return [];
+        return [...new Set(config.suggest_questions)].slice(0, 6);
+    }, [config]);
 
 
 
+    // Get Search configuration;
     useEffect(() => {
         if (!apiKey) return;
         const controller = new AbortController();
@@ -35,10 +41,15 @@ export default function MasterSearch({ suggestions = [], busy, liveActive, onSea
             try {
                 const url = `${import.meta.env.VITE_API_URL}/api/v1/master-search/widget/${apiKey}`;
                 const response = await fetch(url, { signal: controller.signal });
+
                 if (response.status === 404) return;
+
                 if (!response.ok) throw new Error("Could not load search settings");
+
                 const result = await response.json();
+
                 setConfig(result.data);
+                setOpen(!result.data?.is_floating_searach);
             } catch (error) {
                 if (!controller.signal.aborted) console.warn("AI Search unavailable", error);
             }
@@ -47,7 +58,7 @@ export default function MasterSearch({ suggestions = [], busy, liveActive, onSea
         loadConfig();
         return () => controller.abort();
     }, [apiKey]);
-    
+
 
     useEffect(() => {
         if (!enabled) return;
@@ -63,11 +74,13 @@ export default function MasterSearch({ suggestions = [], busy, liveActive, onSea
         const show = () => setOpen(true);
         if (trigger) trigger.addEventListener("click", show);
         document.addEventListener("keydown", toggle);
+
         return () => {
             if (trigger) trigger.removeEventListener("click", show);
             document.removeEventListener("keydown", toggle);
         };
     }, [enabled, config]);
+
 
     useEffect(() => {
         if (!enabled || !open) return;
@@ -78,8 +91,11 @@ export default function MasterSearch({ suggestions = [], busy, liveActive, onSea
         return () => panel.close();
     }, [enabled, open]);
 
+
     // Animate the hint only. The user's input and selection stay untouched.
     useEffect(() => {
+        if (questions.length === 0) return;
+
         if (!enabled || !open || query || reduceMotion) return;
         const field = input.current;
         let index = 0;
@@ -92,7 +108,7 @@ export default function MasterSearch({ suggestions = [], busy, liveActive, onSea
             length += deleting ? -1 : 1;
             field.placeholder = question.slice(0, length);
             let delay = deleting ? 24 : 60;
-            
+
             if (length === question.length) {
                 deleting = true;
                 delay = 2000;
@@ -114,89 +130,250 @@ export default function MasterSearch({ suggestions = [], busy, liveActive, onSea
     function submit(event) {
         event.preventDefault();
         const text = query.trim();
-        if (busy || liveActive || !text) return;
-        setOpen(false);
-        setQuery("");
-        onSearch(text);
+        if (!text) return;
+
+        handleSearch(text);
     }
 
+
+    const handleSearch = async (query) => {
+        try {
+            setSearchLoading(true);
+            const url = `${import.meta.env.VITE_API_URL}/api/v1/master-search/search`;
+            const req = await fetch(url, {
+                method: "POST",
+                headers: {
+                    "Content-Type": 'application/json'
+                },
+                body: JSON.stringify({ apiKey, query })
+            });
+            const res = await req.json();
+            if (req.status !== 200) return alert(res.err);
+
+            setSearchResult(res.data)
+            setSearchResultSummery(res.summery)
+
+        } catch (err) {
+            return alert("Something went wrong!")
+        } finally {
+            setSearchLoading(false);
+        }
+    }
+
+    const handleNewSearch = () => {
+        setQuery("");
+        setSearchResult([]);
+        setSearchResultSummery(null);
+    }
+
+
+
+    const { top, bottom, left, right, width, height } = launcherStyle;
+    const gap = parseInt(height, 10) + 10;
+    const chatTop = parseInt(top, 10);
+    const searchPosition = bottom === "auto"
+        ? { top: chatTop >= gap ? chatTop - gap : chatTop + gap }
+        : { bottom: parseInt(bottom, 10) + gap };
+
     return (
-        <dialog
-            ref={dialog}
-            aria-labelledby="master-search-title"
-            onCancel={() => setOpen(false)}
-            onClick={event => {
-                if (event.target === event.currentTarget) setOpen(false);
-            }}
-            className={`master__search fixed inset-0 m-auto w-[calc(100%-1.5rem)] overflow-hidden rounded-3xl
+        <>
+            {config.is_floating_searach && (
+                <div ref={dragBounds} className="pointer-events-none fixed inset-0 z-999">
+                    <Motion.button
+                        type="button"
+                        aria-label="Open AI Search"
+                        title="AI Search"
+                        drag
+                        dragConstraints={dragBounds}
+                        dragElastic={0}
+                        dragMomentum={false}
+                        onPointerDown={() => { dragged.current = false; }}
+                        onDragStart={() => { dragged.current = true; }}
+                        onTouchEnd={() => {
+                            if (!dragged.current) requestAnimationFrame(() => setOpen(true));
+                        }}
+                        onClick={event => {
+                            if (!dragged.current || event.detail === 0) setOpen(true);
+                        }}
+                        style={{ width, height, left, right, ...searchPosition }}
+                        className="search-launcher pointer-events-auto absolute grid touch-none cursor-pointer
+                            place-items-center rounded-full text-white active:cursor-grabbing"
+                    >
+                        <VscSearchSparkle size="60%" aria-hidden="true" />
+                    </Motion.button>
+                </div>
+            )}
+
+            <dialog
+                ref={dialog}
+                aria-labelledby="master-search-title"
+                onCancel={() => setOpen(false)}
+                onClick={event => {
+                    if (event.target === event.currentTarget) setOpen(false);
+                }}
+                className={`master__search fixed inset-0 m-auto w-[calc(100%-1.5rem)] overflow-hidden rounded-3xl
                 bg-white p-0 font-sans text-slate-900 [box-shadow:0_28px_100px_#0f172a40]
                 backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm
                 ${config.window_type === "small" ? "max-w-xl" : "max-w-4xl"}`}
-        >
-            <div className="flex max-h-[88dvh] flex-col">
-                <div className="overflow-y-auto overscroll-contain bg-[linear-gradient(180deg,#f3f5ff, white_50%)] p-5 sm:p-8">
-                    <header className="mb-6 flex items-center gap-3">
-                        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-indigo-600 bg-[linear-gradient(135deg,#6366f1,#7c3aed)] text-white [box-shadow:0_4px_10px_#6366f138]">
-                            <LuSparkles size={23} aria-hidden="true" />
-                        </span>
-                        <div className="flex-1">
-                            <h1 id="master-search-title" className="text-xl font-bold tracking-tight">AI Search</h1>
-                            <p className="text-[13px] text-slate-600">Search in plain language</p>
-                        </div>
-                        <button type="button" aria-label="Close search" onClick={() => setOpen(false)}
-                            className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl border border-solid border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900">
-                            <LuX size={18} />
-                        </button>
-                    </header>
-
-                    <form role="search" onSubmit={submit}
-                        className="flex items-center gap-2.5 rounded-2xl border border-solid border-slate-300 bg-white p-2 pl-3.5 transition-shadow focus-within:border-indigo-500 focus-within:[box-shadow:0_0_0_4px_#6366f11a] sm:gap-4 sm:pl-5">
-                        <LuSearch size={21} className="shrink-0 text-indigo-600" aria-hidden="true" />
-                        <input
-                            ref={input}
-                            type="text"
-                            aria-label="Ask a question"
-                            enterKeyHint="search"
-                            autoComplete="off"
-                            maxLength={5000}
-                            value={query}
-                            onChange={event => setQuery(event.target.value)}
-                            placeholder={reduceMotion ? "Ask a question" : ""}
-                            className="min-w-0 flex-1 bg-transparent py-2 text-base text-ellipsis text-slate-900 caret-indigo-600 outline-none placeholder:text-slate-500 sm:text-lg"
-                        />
-                        <button aria-label="Search in AI chat" type="submit" disabled={busy || liveActive || !query.trim()}
-                            className="grid h-10 w-11 shrink-0 cursor-pointer place-items-center rounded-xl bg-indigo-600 text-white transition-colors hover:bg-indigo-700 disabled:cursor-default disabled:bg-slate-800 sm:h-11 sm:w-14">
-                            <LuArrowRight size={20} />
-                        </button>
-                    </form>
-
-                    <h2 className="mt-7 mb-3 text-[13px] font-semibold text-slate-600">Suggested questions</h2>
-                    <div className="flex flex-wrap gap-2.5">
-                        {questions.map(question => (
-                            <button key={question} type="button"
-                                onClick={() => {
-                                    setQuery(question);
-                                    input.current.focus();
-                                }}
-                                className="flex max-w-full cursor-pointer items-center gap-2 rounded-full border border-solid border-slate-200 bg-slate-50 px-4 py-2 text-left text-[13px] font-medium text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700">
-                                <span className="min-w-0 wrap-anywhere">{question}</span>
-                                <LuArrowUpRight size={14} className="shrink-0 text-slate-500" aria-hidden="true" />
+            >
+                <div className="flex max-h-[88dvh] flex-col">
+                    <div className="bg-[linear-gradient(180deg,#f3f5ff, white_50%)] p-5 sm:p-8 sm:pb-3">
+                        <header className="mb-6 flex items-center gap-3">
+                            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-indigo-600 bg-[linear-gradient(135deg,#6366f1,#7c3aed)] text-white [box-shadow:0_4px_10px_#6366f138]">
+                                <LuSparkles size={23} aria-hidden="true" />
+                            </span>
+                            <div className="flex-1">
+                                <h1 id="master-search-title" className="text-xl font-bold tracking-tight">AI Search</h1>
+                                <p className="text-[13px] text-slate-600">Search in plain language</p>
+                            </div>
+                            <button type="button" aria-label="Close search" onClick={() => setOpen(false)}
+                                className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl border border-solid border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900">
+                                <LuX size={18} />
                             </button>
-                        ))}
-                    </div>
-                    <p className="mt-7 text-center text-xs text-slate-500">
-                        {liveActive ? "Finish your live chat to use AI Search." : "Answers open in AI chat."}
-                    </p>
-                </div>
+                        </header>
 
-                <footer className="flex shrink-0 items-center justify-center gap-4 border-t border-solid border-slate-200 bg-slate-50/70 px-5 py-4 text-xs text-slate-500 sm:justify-between sm:px-8">
-                    <div className="hidden items-center gap-5 sm:flex [&_kbd]:mr-1.5 [&_kbd]:rounded-md [&_kbd]:border [&_kbd]:border-solid [&_kbd]:border-slate-200 [&_kbd]:bg-white [&_kbd]:px-1.5 [&_kbd]:py-1 [&_kbd]:text-[11px]">
-                        <span><kbd>Ctrl K</kbd>Toggle</span>
-                        <span><kbd>Esc</kbd>Close</span>
+                        <form role="search" onSubmit={submit}
+                            className="flex items-center gap-2.5 rounded-2xl border border-solid border-slate-300 bg-white p-2 pl-3.5 transition-shadow focus-within:border-indigo-500 focus-within:[box-shadow:0_0_0_4px_#6366f11a] sm:gap-4 sm:pl-5">
+                            <LuSearch size={21} className="shrink-0 text-indigo-600" aria-hidden="true" />
+                            <input
+                                ref={input}
+                                type="text"
+                                aria-label="Ask a question"
+                                enterKeyHint="search"
+                                autoComplete="off"
+                                maxLength={5000}
+                                value={query}
+                                onChange={event => setQuery(event.target.value)}
+                                placeholder={reduceMotion ? "Ask a question" : ""}
+                                className="min-w-0 flex-1 bg-transparent py-2 text-base text-ellipsis text-slate-900 caret-indigo-600 outline-none placeholder:text-slate-500 sm:text-lg"
+                            />
+                            <button aria-label="Search in AI chat" type="submit" disabled={!query.trim()}
+                                className="grid h-10 w-11 shrink-0 cursor-pointer place-items-center rounded-xl bg-indigo-600 text-white transition-colors hover:bg-indigo-700 disabled:cursor-default disabled:bg-slate-800 sm:h-11 sm:w-14">
+                                <LuArrowRight size={20} />
+                            </button>
+                        </form>
+
+                        {questions.length > 0 && (
+                            <h2 className="mb-3 mt-4 text-[13px] font-semibold text-slate-600">
+                                Suggested questions
+                            </h2>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                            {questions.map(question => (
+                                <button key={question} type="button"
+                                    onClick={() => {
+                                        setQuery(question);
+                                        handleSearch(question);
+                                        input.current.focus();
+                                    }}
+                                    style={query === question ? { borderColor: "violet", color:"blue" } : undefined}
+                                    className="flex max-w-full cursor-pointer items-center gap-2 rounded-full 
+                                    border border-solid border-slate-200 bg-slate-50 px-4 py-2 text-left text-[13px] 
+                                    font-medium text-slate-700 transition-colors hover:border-indigo-300
+                                    hover:bg-indigo-50 hover:text-indigo-700"
+                                >
+                                    <span className="min-w-0 wrap-anywhere">{question}</span>
+                                    <LuArrowUpRight size={14} className="shrink-0 text-slate-500" aria-hidden="true" />
+                                </button>
+                            ))}
+                        </div>
                     </div>
-                    <span>Powered by <a href="https://www.wearetechinnovator.com/" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-700 hover:text-indigo-600">Techinnovator</a></span>
-                </footer>
-            </div>
-        </dialog>
+
+                    {/* ==================== [Search Result] =================== */}
+                    {/* ======================================================== */}
+                    <div className="overflow-y-auto overscroll-contain px-5 sm:px-8 mb-6 bg-[linear-gradient(180deg,#f3f5ff, white_50%)]">
+                        {
+                            (searchResult.length > 0 || searchResultSummery) && <Motion.div
+                                initial={{ opacity: 0, y: -10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.3, ease: "easeOut" }}
+                            >
+                                {/* Summery */}
+                                <div className="my-4">
+                                    <div>
+                                        <BsStars className="inline text-gray-400" size={15} />
+                                        <p className="font-semibold text-gray-400 inline">Summery</p>
+                                    </div>
+                                    <p className="text-[15px] text-black bg-slate-100 rounded py-2 px-2 mt-1">
+                                        {searchResultSummery}
+                                    </p>
+                                </div>
+
+                                <div className="w-full pb-4">
+                                    <p className="text-xs text-gray-400 ">
+                                        AI can make mistakes, so double-check responses.
+                                    </p>
+                                    <div className="flex items-center gap-2 mt-3">
+                                        <button
+                                            onClick={handleNewSearch}
+                                            className="font-bold border border-blue-300 hover:border-blue-500
+                                            text-blue-400 hover:text-blue-500 cursor-pointer bg-blue-50 px-2 py-1 rounded-full text-xs"
+                                        >
+                                            <HiOutlineArrowUturnLeft className="inline -mt-1 mr-1" size={15} />
+                                            New Search
+                                        </button>
+                                        <button
+                                            onClick={() => {
+                                                setOpen(false)
+                                                onConversionClick(query);
+                                            }}
+                                            className="font-bold border border-blue-500 text-blue-500
+                                            cursor-pointer bg-blue-50 px-2 py-1 rounded-full text-xs"
+                                        >
+                                            <BsChatLeft className="inline mr-1" size={13} />
+                                            Conversation
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {searchResult?.map((s, i) => {
+                                    const isLast = searchResult.length === (i + 1);
+
+                                    return (
+                                        <div key={s.id}
+                                            className={`py-3 px-4 hover:bg-gray-100 group
+                                        cursor-pointer ${!isLast && 'border-b'} border-gray-200`}
+                                            onClick={() => window.open(s.url, "_blank", "noopener,noreferrer")}
+                                        >
+                                            <div className="w-full flex justify-between items-center">
+                                                <h1 className="text-semibold text-blue-500 font-semibold hover:underline">
+                                                    {s.title}
+                                                </h1>
+                                                <GoArrowUpRight size={20} className="text-gray-500" />
+                                            </div>
+
+                                            <p className="text-gray-400 text-[13px] my-0.5">{s.url}</p>
+
+                                            <div className="text-[13px] text-gray-600 text-wrap pl-4 py-1 border-l border-gray-300 mt-2">
+                                                {s.content?.split(" ").slice(1, 30).join(" ")}...
+                                            </div>
+                                        </div>
+                                    )
+                                })}
+                            </Motion.div>
+                        }
+
+                        {searchLoading && (
+                            <p className="w-full text-center text-gray-400">Searching...</p>
+                        )}
+                    </div>
+
+                    <footer className="flex shrink-0 items-center justify-center gap-4 border-t border-solid border-slate-200 bg-slate-50/70 px-5 py-4 text-xs text-slate-500 sm:justify-between sm:px-8">
+                        <div className="hidden items-center gap-5 sm:flex [&_kbd]:mr-1.5 [&_kbd]:rounded-md [&_kbd]:border [&_kbd]:border-solid [&_kbd]:border-slate-200 [&_kbd]:bg-white [&_kbd]:px-1.5 [&_kbd]:py-1 [&_kbd]:text-[11px]">
+                            <span><kbd>Ctrl K</kbd>Toggle</span>
+                            <span><kbd>Esc</kbd>Close</span>
+                        </div>
+                        <span>Powered by
+                            <a href="https://www.wearetechinnovator.com/" target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-slate-700 hover:text-indigo-600"
+                            >
+                                Techinnovator
+                            </a>
+                        </span>
+                    </footer>
+                </div>
+            </dialog>
+        </>
     );
 }
