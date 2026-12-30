@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { LuArrowRight, LuArrowUpRight, LuSearch, LuSparkles, LuX } from "react-icons/lu";
 import { GoArrowUpRight } from "react-icons/go";
@@ -8,7 +8,17 @@ import { VscSearchSparkle } from "react-icons/vsc";
 import { motion as Motion } from "motion/react";
 
 
-
+function findSearchField(trigger, fieldClass) {
+    if (!fieldClass) return null;
+    const selector = `.${CSS.escape(fieldClass)}:is(input:not([type]), input[type="text"], input[type="search"], textarea)`;
+    // Prefer the local search box when a page repeats the same classes.
+    for (let scope = trigger; scope; scope = scope.parentElement) {
+        const field = scope.querySelector(selector);
+        if (field) return field;
+        if (scope.matches("form")) break;
+    }
+    return null;
+}
 
 export default function MasterSearch({ launcherStyle, onConversionClick }) {
     const apiKey = window.__CRAWLBOT_KEY__;
@@ -21,9 +31,19 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
     const input = useRef(null);
     const reduceMotion = useReducedMotion();
     const enabled = config?.is_master_search_enable;
+    const triggerClass = config?.trigger_class;
+    const fieldClass = config?.default_search_field_class;
     const [searchResult, setSearchResult] = useState([]);
     const [searchLoading, setSearchLoading] = useState(false);
     const [searchResultSummery, setSearchResultSummery] = useState(null);
+
+    const smallWindow = config?.window_type === "small";
+    const { top, bottom, left, right, width, height } = launcherStyle;
+    const gap = parseInt(height, 10) + 10;
+    const chatTop = parseInt(top, 10);
+    const searchPosition = bottom === "auto"
+        ? { top: chatTop >= gap ? chatTop - gap : chatTop + gap }
+        : { bottom: parseInt(bottom, 10) + gap };
 
     const questions = useMemo(() => {
         if (!Array.isArray(config?.suggest_questions)) return [];
@@ -49,7 +69,7 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
                 const result = await response.json();
 
                 setConfig(result.data);
-                setOpen(!result.data?.is_floating_searach);
+                setOpen(!result.data?.is_floating_searach && !result.data?.trigger_class);
             } catch (error) {
                 if (!controller.signal.aborted) console.warn("AI Search unavailable", error);
             }
@@ -58,6 +78,34 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
         loadConfig();
         return () => controller.abort();
     }, [apiKey]);
+
+    const openFromTrigger = useEffectEvent((trigger) => {
+        const field = findSearchField(trigger, fieldClass);
+        const value = field?.value.trim();
+        if (value) {
+            setQuery(value);
+            handleSearch(value);
+            field.value = "";
+        }
+        setOpen(true);
+    });
+
+    // The host page may render or replace triggers after the widget loads.
+    useEffect(() => {
+        if (!enabled || !triggerClass) return;
+        const selector = `.${CSS.escape(triggerClass)}`;
+
+        function handleTriggerClick(event) {
+            if (!(event.target instanceof Element)) return;
+            const trigger = event.target.closest(selector);
+            if (!trigger) return;
+            event.preventDefault();
+            openFromTrigger(trigger);
+        }
+
+        document.addEventListener("click", handleTriggerClick);
+        return () => document.removeEventListener("click", handleTriggerClick);
+    }, [enabled, triggerClass]);
 
 
     useEffect(() => {
@@ -70,16 +118,9 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
             }
         }
 
-        const trigger = config.trigger_id && document.getElementById(config.trigger_id);
-        const show = () => setOpen(true);
-        if (trigger) trigger.addEventListener("click", show);
         document.addEventListener("keydown", toggle);
-
-        return () => {
-            if (trigger) trigger.removeEventListener("click", show);
-            document.removeEventListener("keydown", toggle);
-        };
-    }, [enabled, config]);
+        return () => document.removeEventListener("keydown", toggle);
+    }, [enabled]);
 
 
     useEffect(() => {
@@ -136,7 +177,7 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
     }
 
 
-    const handleSearch = async (query) => {
+    async function handleSearch(query) {
         try {
             setSearchLoading(true);
             const url = `${import.meta.env.VITE_API_URL}/api/v1/master-search/search`;
@@ -153,7 +194,7 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
             setSearchResult(res.data)
             setSearchResultSummery(res.summery)
 
-        } catch (err) {
+        } catch {
             return alert("Something went wrong!")
         } finally {
             setSearchLoading(false);
@@ -165,15 +206,6 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
         setSearchResult([]);
         setSearchResultSummery(null);
     }
-
-
-
-    const { top, bottom, left, right, width, height } = launcherStyle;
-    const gap = parseInt(height, 10) + 10;
-    const chatTop = parseInt(top, 10);
-    const searchPosition = bottom === "auto"
-        ? { top: chatTop >= gap ? chatTop - gap : chatTop + gap }
-        : { bottom: parseInt(bottom, 10) + gap };
 
     return (
         <>
@@ -209,15 +241,16 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
                 aria-labelledby="master-search-title"
                 onCancel={() => setOpen(false)}
                 onClick={event => {
-                    if (event.target === event.currentTarget) setOpen(false);
+                    if (smallWindow && event.target === event.currentTarget) setOpen(false);
                 }}
-                className={`master__search fixed inset-0 m-auto w-[calc(100%-1.5rem)] overflow-hidden rounded-3xl
-                bg-white p-0 font-sans text-slate-900 [box-shadow:0_28px_100px_#0f172a40]
+                className={`master__search fixed inset-0 m-auto overflow-hidden bg-white p-0 font-sans text-slate-900
                 backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm
-                ${config.window_type === "small" ? "max-w-xl" : "max-w-4xl"}`}
+                ${smallWindow
+                    ? "w-[calc(100%-1.5rem)] max-w-4xl rounded-3xl [box-shadow:0_28px_100px_#0f172a40]"
+                    : "h-dvh max-h-none w-full max-w-none rounded-none"}`}
             >
-                <div className="flex max-h-[88dvh] flex-col">
-                    <div className="bg-[linear-gradient(180deg,#f3f5ff, white_50%)] p-5 sm:p-8 sm:pb-3">
+                <div className={`flex flex-col ${smallWindow ? "max-h-[88dvh]" : "mx-auto h-full max-w-4xl overflow-y-auto overscroll-contain"}`}>
+                    <div className={`${smallWindow ? "" : "shrink-0"} bg-[linear-gradient(180deg,#f3f5ff, white_50%)] p-5 sm:p-8 sm:pb-3`}>
                         <header className="mb-6 flex items-center gap-3">
                             <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-indigo-600 bg-[linear-gradient(135deg,#6366f1,#7c3aed)] text-white [box-shadow:0_4px_10px_#6366f138]">
                                 <LuSparkles size={23} aria-hidden="true" />
@@ -266,7 +299,7 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
                                         handleSearch(question);
                                         input.current.focus();
                                     }}
-                                    style={query === question ? { borderColor: "violet", color:"blue" } : undefined}
+                                    style={query === question ? { borderColor: "violet", color: "blue" } : undefined}
                                     className="flex max-w-full cursor-pointer items-center gap-2 rounded-full 
                                     border border-solid border-slate-200 bg-slate-50 px-4 py-2 text-left text-[13px] 
                                     font-medium text-slate-700 transition-colors hover:border-indigo-300
@@ -281,7 +314,7 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
 
                     {/* ==================== [Search Result] =================== */}
                     {/* ======================================================== */}
-                    <div className="overflow-y-auto overscroll-contain px-5 sm:px-8 mb-6 bg-[linear-gradient(180deg,#f3f5ff, white_50%)]">
+                    <div className={`overflow-y-auto overscroll-contain ${smallWindow ? "" : "not-empty:min-h-24"} px-5 sm:px-8 mb-6 bg-[linear-gradient(180deg,#f3f5ff, white_50%)]`}>
                         {
                             (searchResult.length > 0 || searchResultSummery) && <Motion.div
                                 initial={{ opacity: 0, y: -10 }}
@@ -358,7 +391,7 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
                         )}
                     </div>
 
-                    <footer className="flex shrink-0 items-center justify-center gap-4 border-t border-solid border-slate-200 bg-slate-50/70 px-5 py-4 text-xs text-slate-500 sm:justify-between sm:px-8">
+                    <footer className={`${smallWindow ? "" : "mt-auto"} flex shrink-0 items-center justify-center gap-4 border-t border-solid border-slate-200 bg-slate-50/70 px-5 py-4 text-xs text-slate-500 sm:justify-between sm:px-8`}>
                         <div className="hidden items-center gap-5 sm:flex [&_kbd]:mr-1.5 [&_kbd]:rounded-md [&_kbd]:border [&_kbd]:border-solid [&_kbd]:border-slate-200 [&_kbd]:bg-white [&_kbd]:px-1.5 [&_kbd]:py-1 [&_kbd]:text-[11px]">
                             <span><kbd>Ctrl K</kbd>Toggle</span>
                             <span><kbd>Esc</kbd>Close</span>
