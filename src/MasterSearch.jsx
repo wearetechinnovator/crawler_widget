@@ -31,7 +31,7 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
     const input = useRef(null);
     const reduceMotion = useReducedMotion();
     const enabled = config?.is_master_search_enable;
-    const triggerClass = config?.trigger_class;
+    const triggerClass = config?.trigger_class?.trim();
     const fieldClass = config?.default_search_field_class;
     const [searchResult, setSearchResult] = useState([]);
     const [searchLoading, setSearchLoading] = useState(false);
@@ -69,7 +69,6 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
                 const result = await response.json();
 
                 setConfig(result.data);
-                setOpen(!result.data?.is_floating_searach && !result.data?.trigger_class);
             } catch (error) {
                 if (!controller.signal.aborted) console.warn("AI Search unavailable", error);
             }
@@ -210,7 +209,7 @@ export default function MasterSearch({ launcherStyle, onConversionClick }) {
     return (
         <>
             {config.is_floating_searach && (
-                <div ref={dragBounds} className="pointer-events-none fixed inset-0 z-999">
+                <div ref={dragBounds} className="pointer-events-none fixed inset-0 z-9999">
                     <Motion.button
                         type="button"
                         aria-label="Open AI Search"
