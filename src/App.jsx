@@ -23,6 +23,7 @@ import MasterSearch from './MasterSearch';
 
 
 const App = () => {
+	const [isValidOrigin, setIsValidOrigin] = useState(false);
 	const [chatOpen, setChatOpen] = useState(false);
 	const [loading, setLoading] = useState(false);
 	const apiKey = window.__CRAWLBOT_KEY__;
@@ -68,6 +69,33 @@ const App = () => {
 	const stopTypingRef = useRef(null);
 
 
+
+	// Check origin and propreties;
+	useEffect(() => {
+		if (!apiKey) return;
+		(async () => {
+			try {
+				const URL = `${import.meta.env.VITE_API_URL}/api/v1/widget/verify-origin`;
+				const req = await fetch(URL, {
+					method: 'POST',
+					headers: {
+						"Content-Type": 'application/json'
+					},
+					body: JSON.stringify({ apiKey })
+				})
+
+				const res = await req.json();
+				if (req.status !== 200 || res.err) {
+					console.error("Echo error: ", res.err)
+					return;
+				}
+
+				setIsValidOrigin(res.success);
+			} catch (err) {
+				alert("Domain verification failed, Something went wrong")
+			}
+		})()
+	}, [apiKey])
 
 
 	// ==================[Dynamic Style here]===============
@@ -298,7 +326,7 @@ const App = () => {
 
 	// Get Settings;
 	useEffect(() => {
-		if (!apiKey) return;
+		if (!apiKey || !isValidOrigin) return;
 		(async () => {
 			try {
 				setLoading(true);
@@ -315,13 +343,13 @@ const App = () => {
 					})
 				}
 			} catch (err) {
-				console.log(err)
-				// return showToast({ message: "Something went wrong", type: 'error' });
+				console.log("Echo error", err.message)
+				alert("Something went wrong")
 			} finally {
 				setLoading(false)
 			}
 		})()
-	}, [apiKey])
+	}, [apiKey, isValidOrigin])
 
 
 	// Update Settings
@@ -682,7 +710,6 @@ const App = () => {
 	}, [chatType]);
 
 
-
 	const typeMessage = async (message, voice, contactInfo) => {
 		const typingId = Symbol();
 
@@ -819,6 +846,9 @@ const App = () => {
 		recognitionRef.current?.stop();
 		setChatType(null);
 	}
+
+
+	if (!isValidOrigin) return;
 
 	return (
 		<>
